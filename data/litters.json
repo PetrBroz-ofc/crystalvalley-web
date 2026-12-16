@@ -145,6 +145,18 @@
     "mother": "Susane Diamond Forest*PL",
     "father": "Eryk Kalinowa Kraina*PL",
     "description": "",
-    "kittens": []
+    "kittens": [
+      {
+        "name": "Coolio Crystal Valley,CZ",
+        "color": "NFO n 03",
+        "sex": "Kocour",
+        "status": "available",
+        "pedigree": "",
+        "photo": "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1797443077947_Coolio_16_12_2026.jpg",
+        "subgallery": [
+          "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1797443102738_Zuzi_a_Kul__ek_15_12_2026.jpg"
+        ]
+      }
+    ]
   }
 ]
