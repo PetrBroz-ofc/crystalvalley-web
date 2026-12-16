@@ -137,5 +137,14 @@
         ]
       }
     ]
+  },
+  {
+    "id": "C",
+    "name": "Jedináček",
+    "born": "2.12.2026",
+    "mother": "Susane Diamond Forest*PL",
+    "father": "Eryk Kalinowa Kraina*PL",
+    "description": "",
+    "kittens": []
   }
 ]
