@@ -151,7 +151,7 @@
         "color": "NFO n 03",
         "sex": "Kocour",
         "status": "booked",
-        "pedigree": "",
+        "pedigree": "https://www.pawpeds.com/db/?a=p&ids=23:1244290;22:1347399;21:1244287;20:1243635;9:1501742;8:1153070;3:1824532&g=4&p=nfo&o=elastic",
         "photo": "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1797443077947_Coolio_16_12_2026.jpg",
         "subgallery": [
           "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1797443102738_Zuzi_a_Kul__ek_15_12_2026.jpg"
