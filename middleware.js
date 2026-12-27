@@ -144,13 +144,41 @@ function navnada(url, metoda, ip) {
   return odpoved(slozka(p), 'text/html');
 }
 
-export default function middleware(request) {
+// ---------- hlášení do Strážce (pebmedia-strazce.vercel.app) ----------
+// Web se prokazuje krátkodobým podpisem od Vercelu, žádné heslo tu není. Posílá se jen
+// adresa, cesta a prohlížeč útočníka. Běží to na pozadí a chyba se zahodí, web na nic nečeká.
+const STRAZCE = 'https://pebmedia-strazce.vercel.app/api/udalost';
+const hlaseni = globalThis.__strazce || (globalThis.__strazce = new Map());
+function nahlasit(request, context, ip, cesta, ua) {
+  try {
+    const prukaz = request.headers.get('x-vercel-oidc-token');
+    if (!prukaz || !context || typeof context.waitUntil !== 'function') return;
+    const ted = Date.now();
+    if (hlaseni.size > 2000) hlaseni.clear();
+    const z = hlaseni.get(ip) || { ceka: 0, dalsi: 0 };
+    z.ceka += 1;
+    hlaseni.set(ip, z);
+    if (z.dalsi > ted) return; // jednu adresu hlásíme nejvýš jednou za 5 vteřin, počet se sečte
+    const pocet = z.ceka;
+    z.ceka = 0;
+    z.dalsi = ted + 5000;
+    context.waitUntil(fetch(STRAZCE, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${prukaz}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ ip, pocet, cesta: cesta.slice(0, 200), ua: ua.slice(0, 120), zeme: request.headers.get('x-vercel-ip-country') || '', stopa: stopaNavstevy(ip) }),
+      signal: AbortSignal.timeout(5000),
+    }).then(() => {}, () => {}));
+  } catch { /* hlášení nesmí web nikdy shodit */ }
+}
+
+export default function middleware(request, context) {
   const url = new URL(request.url);
   // Vercel pustí požadavek dál, když vrátíme tuhle hlavičku
   if (!jeNavnada(url.pathname)) return new Response(null, { headers: { 'x-middleware-next': '1' } });
   const ip = request.headers.get('x-real-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
   const ua = request.headers.get('user-agent') || '';
   if (jeSlusnyRobot(ua)) return odpoved('Not found', 'text/plain', 404);
+  nahlasit(request, context, ip, url.pathname, ua);
   if (presLimit(ip)) return odpoved('Too many requests', 'text/plain', 429);
   console.warn(JSON.stringify({ tag: 'navnada', stopa: stopaNavstevy(ip), ip, path: url.pathname.slice(0, 200), ua: ua.slice(0, 120), at: new Date().toISOString() }));
   return navnada(url, request.method, ip);
