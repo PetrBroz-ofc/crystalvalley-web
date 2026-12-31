@@ -1,14 +1,13 @@
 // middleware.js: návnady pro útočné roboty a cizí AI agenty (PEBMedia)
 //
-// Spouští se JEN na adresách z "matcher" níže, které web nemá (.env, .git, wp-login.php,
-// zálohy databáze, vymyšlené /api/v1). Běžné stránky, administrace ani skutečné API
-// tudy vůbec neprojdou, takže je chyba v tomhle souboru nemůže shodit.
+// Kromě návnad omezujeme pouze časté POST na vybrané formuláře a přihlášení.
 // Zásahy jsou ve Vercelu v logu pod značkou "navnada".
 //
 // Všechno musí zůstat v jednom souboru, import jiného souboru tu na Vercelu nefunguje.
 
 export const config = {
   matcher: [
+    '/api/contact', '/api/kontakt', '/api/newsletter', '/api/login', '/api/auth/login', '/api/admin/login',
     '/((?:.*/)?\\.(?:env|git)(?:[./].*)?)',
     '/(wp-login\\.php|wp-admin.*)',
     '/((?:zaloha|zalohy|backup|backups|interni|dump|dumps)(?:/.*)?)',
@@ -21,13 +20,13 @@ export const config = {
 const LIMIT = 60; // návnad za minutu z jedné IP
 const pocty = globalThis.__navnady || (globalThis.__navnady = new Map());
 
-function presLimit(ip) {
+function presLimit(ip, maximum = LIMIT) {
   const ted = Date.now();
   if (pocty.size > 5000) pocty.clear();
   const z = pocty.get(ip);
   if (!z || z.do <= ted) { pocty.set(ip, { n: 1, do: ted + 60000 }); return false; }
   z.n += 1;
-  return z.n > LIMIT;
+  return z.n > maximum;
 }
 
 // Kdo sáhne na cestu, kterou web nemá (.env, zálohy databáze, vymyšlené interní API),
@@ -165,7 +164,11 @@ function nahlasit(request, context, ip, cesta, ua) {
     context.waitUntil(fetch(STRAZCE, {
       method: 'POST',
       headers: { authorization: `Bearer ${prukaz}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ip, pocet, cesta: cesta.slice(0, 200), ua: ua.slice(0, 120), zeme: request.headers.get('x-vercel-ip-country') || '', stopa: stopaNavstevy(ip) }),
+      body: JSON.stringify({ ip, pocet, cesta: cesta.slice(0, 200), ua: ua.slice(0, 120), zeme: request.headers.get('x-vercel-ip-country') || '', stopa: stopaNavstevy(ip),
+        mesto: (request.headers.get('x-vercel-ip-city') || '').slice(0, 120),
+        region: (request.headers.get('x-vercel-ip-country-region') || '').slice(0, 12),
+        asn: (request.headers.get('x-vercel-ip-as-number') || '').slice(0, 10),
+        metoda: request.method }),
       signal: AbortSignal.timeout(5000),
     }).then(() => {}, () => {}));
   } catch { /* hlášení nesmí web nikdy shodit */ }
@@ -173,6 +176,13 @@ function nahlasit(request, context, ip, cesta, ua) {
 
 export default function middleware(request, context) {
   const url = new URL(request.url);
+  if (request.method === 'POST' && /^\/api\/(contact|kontakt|newsletter|login|auth\/login|admin\/login)\/?$/.test(url.pathname)) {
+    const ip = request.headers.get('x-real-ip');
+    if (ip && presLimit(url.pathname + ':' + ip, 12)) {
+      nahlasit(request, context, ip, url.pathname, request.headers.get('user-agent') || '');
+      return new Response('Příliš mnoho požadavků', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
+    }
+  }
   // Vercel pustí požadavek dál, když vrátíme tuhle hlavičku
   if (!jeNavnada(url.pathname)) return new Response(null, { headers: { 'x-middleware-next': '1' } });
   const ip = request.headers.get('x-real-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
