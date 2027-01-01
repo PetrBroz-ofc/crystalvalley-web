@@ -159,5 +159,59 @@
         ]
       }
     ]
+  },
+  {
+    "id": "D",
+    "name": "variace barev",
+    "born": "31.12.2026",
+    "mother": "JCH&KCH Adele Crystal Valley,CZ",
+    "father": "JCH&KCH NL*St. Jimmy av Verden",
+    "description": "",
+    "kittens": [
+      {
+        "name": "D1",
+        "color": "",
+        "sex": "Kocour",
+        "status": "available",
+        "pedigree": "",
+        "photo": "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825497011_D4-2.jpg",
+        "subgallery": [
+          "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825507779_D4-1.jpg"
+        ]
+      },
+      {
+        "name": "D2",
+        "color": "",
+        "sex": "Kocour",
+        "status": "booked",
+        "pedigree": "",
+        "photo": "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825540705_D2-2.jpg",
+        "subgallery": [
+          "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825548916_D2-1.jpg"
+        ]
+      },
+      {
+        "name": "D3",
+        "color": "",
+        "sex": "Kocour",
+        "status": "available",
+        "pedigree": "",
+        "photo": "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825580287_D1-2.jpg",
+        "subgallery": [
+          "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825588262_D1-1.jpg"
+        ]
+      },
+      {
+        "name": "D4",
+        "color": "",
+        "sex": "Kočka",
+        "status": "available",
+        "pedigree": "",
+        "photo": "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825620847_D3-2.jpg",
+        "subgallery": [
+          "https://raw.githubusercontent.com/PetrBroz-ofc/crystalvalley-web/main/images/1798825628748_D3-1.jpg"
+        ]
+      }
+    ]
   }
 ]
