@@ -47,10 +47,10 @@ const ENV = /\/\.env(\.[\w-]+)?$/i;
 const GIT = /\/\.git\/(config|HEAD)$/;
 const WP = /^\/wp-login\.php$|^\/wp-admin(\/|$)/i;
 
-// Slušné vyhledávače a AI asistenti: návnadu nikdy nedostanou (jen 404) a neblokují se.
+// Deklarovaný robot dostane neutrální 404. Samotný User-Agent není důvěryhodný: hlásíme jej a omezujeme stejně jako ostatní.
 const SLUSNI = /googlebot|google-extended|bingbot|seznambot|duckduckbot|duckassistbot|applebot|yandex|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-searchbot|claude-user|perplexity|mistralai-user|ccbot|facebookexternalhit|linkedinbot|twitterbot/i;
 
-const jeSlusnyRobot = (ua) => SLUSNI.test(ua || '');
+const tvrdiZeJeRobot = (ua) => SLUSNI.test(ua || '');
 const jeNavnada = (cesta) => [PRESNE, SLOZKY, SOUBORY, API, ENV, GIT, WP].some((r) => r.test(cesta));
 
 // ---------- vymyšlená data: stejná adresa vrací pokaždé totéž ----------
@@ -145,33 +145,52 @@ function navnada(url, metoda, ip) {
 
 // ---------- hlášení do Strážce (pebmedia-strazce.vercel.app) ----------
 // Web se prokazuje krátkodobým podpisem od Vercelu, žádné heslo tu není. Posílá se jen
-// adresa, cesta a prohlížeč útočníka. Běží to na pozadí a chyba se zahodí, web na nic nečeká.
+// minimální metadata a výsledek obrany. Chyby zaznamenáváme bez tokenů nebo těla požadavku.
 const STRAZCE = 'https://pebmedia-strazce.vercel.app/api/udalost';
 const hlaseni = globalThis.__strazce || (globalThis.__strazce = new Map());
-function nahlasit(request, context, ip, cesta, ua) {
+function nahlasit(request, context, ip, cesta, ua, response, obrana) {
+  const zaznam = { id: crypto.randomUUID(), cas: new Date().toISOString(), cesta: cesta.slice(0, 200),
+    metoda: request.method, stav: response.status, obrana, stopa: stopaNavstevy(ip) };
+  // První zásahy mají vlastní záznam; při velkém náporu posíláme omezené souhrny.
   try {
     const prukaz = request.headers.get('x-vercel-oidc-token');
-    if (!prukaz || !context || typeof context.waitUntil !== 'function') return;
+    if (!prukaz || !context || typeof context.waitUntil !== 'function') {
+      console.error(JSON.stringify({ tag: 'strazce_telemetrie', stav: 'chybi_prukaz_nebo_context', id: zaznam.id }));
+      return;
+    }
     const ted = Date.now();
     if (hlaseni.size > 2000) hlaseni.clear();
-    const z = hlaseni.get(ip) || { ceka: 0, dalsi: 0 };
+    let z = hlaseni.get(ip);
+    if (!z) z = { ceka: 0, dalsi: 0, do: ted + 60000, detailu: 0 };
+    if (z.do <= ted) { z.do = ted + 60000; z.detailu = 0; }
     z.ceka += 1;
     hlaseni.set(ip, z);
-    if (z.dalsi > ted) return; // jednu adresu hlásíme nejvýš jednou za 5 vteřin, počet se sečte
+    if (z.detailu >= 20 && z.dalsi > ted) return;
     const pocet = z.ceka;
     z.ceka = 0;
+    z.detailu += 1;
     z.dalsi = ted + 5000;
     context.waitUntil(fetch(STRAZCE, {
       method: 'POST',
       headers: { authorization: `Bearer ${prukaz}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ ip, pocet, cesta: cesta.slice(0, 200), ua: ua.slice(0, 120), zeme: request.headers.get('x-vercel-ip-country') || '', stopa: stopaNavstevy(ip),
+      body: JSON.stringify({ ip, pocet, cesta: zaznam.cesta, ua: ua.slice(0, 120), zeme: request.headers.get('x-vercel-ip-country') || '', stopa: zaznam.stopa,
         mesto: (request.headers.get('x-vercel-ip-city') || '').slice(0, 120),
         region: (request.headers.get('x-vercel-ip-country-region') || '').slice(0, 12),
         asn: (request.headers.get('x-vercel-ip-as-number') || '').slice(0, 10),
-        metoda: request.method }),
+        metoda: request.method, zaznam }),
       signal: AbortSignal.timeout(5000),
-    }).then(() => {}, () => {}));
-  } catch { /* hlášení nesmí web nikdy shodit */ }
+    }).then(r => {
+      if (!r.ok) console.error(JSON.stringify({ tag: 'strazce_telemetrie', stav: 'http_chyba', http: r.status, id: zaznam.id, pocet }));
+    }, () => console.error(JSON.stringify({ tag: 'strazce_telemetrie', stav: 'sitova_chyba', id: zaznam.id, pocet }))));
+  } catch {
+    console.error(JSON.stringify({ tag: 'strazce_telemetrie', stav: 'lokalni_chyba', id: zaznam.id }));
+  }
+}
+
+function sHlasenim(request, context, ip, cesta, ua, response, obrana) {
+  try { nahlasit(request, context, ip, cesta, ua, response, obrana); } catch { console.error(JSON.stringify({ tag: 'strazce_telemetrie', stav: 'lokalni_chyba' })); }
+  console.warn(JSON.stringify({ tag: 'navnada', stopa: stopaNavstevy(ip), ip, path: cesta.slice(0, 200), ua: ua.slice(0, 120), at: new Date().toISOString(), metoda: request.method, stav: response.status, obrana }));
+  return response;
 }
 
 export default function middleware(request, context) {
@@ -179,17 +198,14 @@ export default function middleware(request, context) {
   if (request.method === 'POST' && /^\/api\/(contact|kontakt|newsletter|login|auth\/login|admin\/login)\/?$/.test(url.pathname)) {
     const ip = request.headers.get('x-real-ip');
     if (ip && presLimit(url.pathname + ':' + ip, 12)) {
-      nahlasit(request, context, ip, url.pathname, request.headers.get('user-agent') || '');
-      return new Response('Příliš mnoho požadavků', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
+      return sHlasenim(request, context, ip, url.pathname, request.headers.get('user-agent') || '', new Response('Příliš mnoho požadavků', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } }), 'limit');
     }
   }
   // Vercel pustí požadavek dál, když vrátíme tuhle hlavičku
   if (!jeNavnada(url.pathname)) return new Response(null, { headers: { 'x-middleware-next': '1' } });
   const ip = request.headers.get('x-real-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
   const ua = request.headers.get('user-agent') || '';
-  if (jeSlusnyRobot(ua)) return odpoved('Not found', 'text/plain', 404);
-  nahlasit(request, context, ip, url.pathname, ua);
-  if (presLimit(ip)) return odpoved('Too many requests', 'text/plain', 429);
-  console.warn(JSON.stringify({ tag: 'navnada', stopa: stopaNavstevy(ip), ip, path: url.pathname.slice(0, 200), ua: ua.slice(0, 120), at: new Date().toISOString() }));
-  return navnada(url, request.method, ip);
+  if (presLimit(ip)) return sHlasenim(request, context, ip, url.pathname, ua, odpoved('Too many requests', 'text/plain', 429), 'limit');
+  if (tvrdiZeJeRobot(ua)) return sHlasenim(request, context, ip, url.pathname, ua, odpoved('Not found', 'text/plain', 404), 'robot_404');
+  return sHlasenim(request, context, ip, url.pathname, ua, navnada(url, request.method, ip), 'navnada');
 }
